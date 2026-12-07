@@ -77,6 +77,72 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # Зеркало на GitLab Pages (TASK §6C). GitLab ничего не собирает: сюда пушится
+  # готовый dist/ в public/ одним коммитом без истории (--force), плюс
+  # deploy/gitlab/.gitlab-ci.yml. Без секрета GITLAB_TOKEN job ничего не делает.
+  # Переменные: GITLAB_REPO (group/project, обязательна), GITLAB_HOST (gitlab.com),
+  # GITLAB_BRANCH (pages).
+  mirror-gitlab:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+      GITLAB_REPO: ${{ vars.GITLAB_REPO }}
+      GITLAB_HOST: ${{ vars.GITLAB_HOST || 'gitlab.com' }}
+      GITLAB_BRANCH: ${{ vars.GITLAB_BRANCH || 'pages' }}
+    steps:
+      - name: Check settings
+        id: cfg
+        run: |
+          if [ -z "$GITLAB_TOKEN" ] || [ -z "$GITLAB_REPO" ]; then
+            echo "GITLAB_TOKEN или GITLAB_REPO не заданы, зеркало пропущено."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/gitlab
+          path: src
+
+      - if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: artifact
+
+      - name: Push to GitLab
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          remote="https://oauth2:${GITLAB_TOKEN}@${GITLAB_HOST}/${GITLAB_REPO}.git"
+
+          mkdir -p site/public
+          tar -xf artifact/artifact.tar -C site/public
+          cp src/deploy/gitlab/.gitlab-ci.yml site/
+
+          # Пушить, только если содержимое изменилось. meta.json (время сборки)
+          # не учитывается, иначе отличие было бы всегда.
+          if git ls-remote --exit-code --heads "$remote" "$GITLAB_BRANCH" >/dev/null; then
+            git clone -q --depth 1 --branch "$GITLAB_BRANCH" "$remote" old
+            if diff -rq --exclude=.git --exclude=meta.json old site >/dev/null; then
+              echo "Содержимое не изменилось, пуш в GitLab пропущен." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
+          cd site
+          git init -q -b "$GITLAB_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Build ${GITHUB_SHA::7}, run ${GITHUB_RUN_ID}"
+          git push -q --force "$remote" "HEAD:refs/heads/${GITLAB_BRANCH}"
+          echo "Зеркало GitLab обновлено (${GITLAB_REPO}, ветка ${GITLAB_BRANCH})." | tee -a "$GITHUB_STEP_SUMMARY"
+
   # GitHub отключает cron через 60 дней без активности в репозитории.
   # При каждом запуске по расписанию workflow заново включается через API.
   # При ручном запуске и пуше job пропускается: это нормально.

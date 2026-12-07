@@ -1,0 +1,15 @@
+# GitLab Pages для зеркала (TASK §6C).
+# Этот файл кладёт в ветку GitLab сам workflow GitHub (job mirror-gitlab)
+# вместе с готовым сайтом в public/. Здесь ничего не собирается: задача только
+# публикует public/, чтобы тратить минимум минут CI.
+pages:
+  image: alpine:latest
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - test -f public/index.html
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
