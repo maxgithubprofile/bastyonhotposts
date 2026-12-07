@@ -14,6 +14,7 @@
     "feedWidth": 640,
     "avatarSize": 96,
     "concurrency": 6,
+    "maxPerPost": 4,
     "timeoutMs": 15000
   },
   "minPosts": 5,
