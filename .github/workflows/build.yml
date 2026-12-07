@@ -2,7 +2,8 @@ name: Build and deploy
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    # Раз в 3 часа (в 07 минут: на начале часа GitHub сильнее откладывает cron).
+    - cron: '7 */3 * * *'
   workflow_dispatch:
   push:
     branches: [main, master]
@@ -77,7 +78,8 @@ jobs:
         uses: actions/deploy-pages@v4
 
   # GitHub отключает cron через 60 дней без активности в репозитории.
-  # Раз в сутки (запуски в 00:xx UTC) workflow заново включается через API.
+  # При каждом запуске по расписанию workflow заново включается через API.
+  # При ручном запуске и пуше job пропускается: это нормально.
   keepalive:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -85,10 +87,4 @@ jobs:
       - name: Re-enable workflow
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(date -u +%H)" = "00" ]; then
-            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
-            echo 'workflow re-enabled'
-          else
-            echo 'skip'
-          fi
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
