@@ -1,0 +1,94 @@
+name: Build and deploy
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md', 'docs/**', 'deploy/**']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write # keepalive: повторное включение cron через API
+
+# Одна сборка за раз; новая не отменяет идущую публикацию.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore image cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          # Ключ уникален на каждый запуск, восстанавливается последний сохранённый.
+          key: images-${{ github.run_id }}
+          restore-keys: images-
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build
+        env:
+          # Свой домен или иной адрес задаётся переменной репозитория SITE_URL.
+          SITE_URL: ${{ vars.SITE_URL || steps.pages.outputs.base_url }}
+          PROXIES: ${{ vars.PROXIES }}
+        run: npm run build
+
+      - name: Check
+        run: npm run check -- --min ${{ vars.MIN_POSTS || 20 }}
+
+      - name: Summary
+        run: |
+          echo '### Build' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/meta.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # GitHub отключает cron через 60 дней без активности в репозитории.
+  # Раз в сутки (запуски в 00:xx UTC) workflow заново включается через API.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-enable workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H)" = "00" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
+            echo 'workflow re-enabled'
+          else
+            echo 'skip'
+          fi
