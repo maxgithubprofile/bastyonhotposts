@@ -3,3 +3,4 @@ dist/
 dist.tmp*/
 .cache/
 *.log
+dist.old-*/

@@ -365,6 +365,9 @@ img { max-width: 100%; }
 
 .more { color: var(--sky-deep); font-weight: 500; }
 
+/* Links inside the text sit above the stretched card link. */
+.post-text a { position: relative; z-index: 1; }
+
 @media (prefers-color-scheme: dark) {
 	.more { color: var(--sky); }
 }
