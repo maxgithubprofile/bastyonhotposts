@@ -1,0 +1,27 @@
+{
+  "proxies": [
+    "https://1.pocketnet.app:8899",
+    "https://2.pocketnet.app:8899",
+    "https://3.pocketnet.app:8899"
+  ],
+  "method": "gethotposts",
+  "languages": ["ru", "en"],
+  "fetch": {
+    "timeoutMs": 10000,
+    "retries": 2
+  },
+  "images": {
+    "feedWidth": 640,
+    "avatarSize": 96,
+    "concurrency": 6,
+    "timeoutMs": 15000
+  },
+  "minPosts": 5,
+  "textLimit": 400,
+  "site": {
+    "baseUrl": "https://example.github.io/bastyonhotposts",
+    "postUrl": "https://bastyon.com/post?s="
+  },
+  "outDir": "dist",
+  "cacheDir": ".cache"
+}
