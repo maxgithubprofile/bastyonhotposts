@@ -165,7 +165,8 @@ export function createImageProcessor(config, { outDir, fetchImpl = fetch, log = 
 
   async function writePlaceholders() {
     await ready();
-    const grey = { r: 226, g: 230, b: 236, alpha: 1 };
+    // Прозрачная: под ней виден --media-bg из style.css (свой для светлой и тёмной темы).
+    const grey = { r: 0, g: 0, b: 0, alpha: 0 };
     const feedH = Math.round((opts.feedWidth * 9) / 16);
     await sharp({ create: { width: opts.feedWidth, height: feedH, channels: 4, background: grey } })
       .webp({ quality: 60 })
